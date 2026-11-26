@@ -426,7 +426,7 @@ Core scanning and report generation run locally and do not require a hosted Vibe
 
 ## Development
 
-Requirements: Node.js 18 or newer and npm 10.x.
+Requirements: Node.js 20.19 or newer and npm 10.x.
 
 ```bash
 npm test
