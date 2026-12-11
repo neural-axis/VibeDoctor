@@ -1,6 +1,6 @@
 import { presidioAdapter } from "../../adapters/presidio";
 import { semgrepAdapter } from "../../adapters/semgrep";
-import type { SharedToolExecution, ToolAdapterContext } from "../../adapters/shared";
+import { readScanResult, type SharedToolExecution, type ToolAdapterContext } from "../../adapters/shared";
 import type { Finding } from "../../core/finding";
 import { runCommand } from "../../core/toolRunner";
 import type { DataCategory, DpdpCapabilityStatus, TechnicalSignalBag } from "../types";
@@ -146,6 +146,17 @@ function capabilityFromExecution(
   mapped: number
 ): DpdpCapabilityStatus {
   const status = execution.status;
+  if (status?.coverage && status.coverage.scope !== "full") {
+    return {
+      id,
+      status: "error",
+      cause: status.status === "timeout" ? "timed_out" : "failed",
+      message: status.coverage.detail,
+      remediation: `Review the scan diagnostics and run \`vibedoctor tool retry ${id}\`.`,
+      resolvedVia: status.resolvedPath,
+      signalsContributed: mapped
+    };
+  }
   if (status?.status === "error" || status?.status === "timeout") {
     return {
       id,
@@ -388,7 +399,7 @@ export async function collectOptionalScannerSignals(
             message: "Semgrep not applicable for this project",
             remediation: "Semgrep needs source files in a language it supports; widen paths.include if that is wrong."
           });
-        } else if (!semgrepAdapter.buildScanCommand || !semgrepAdapter.parseResult) {
+        } else if (!semgrepAdapter.buildScanCommand || !semgrepAdapter.parseScanResult) {
           capabilities.push({
             id: "semgrep",
             status: "skipped",
@@ -415,24 +426,19 @@ export async function collectOptionalScannerSignals(
                   toolResult.installHint ?? toolResult.stderr?.trim() ?? "Semgrep not installed (never counted as pass)";
                 return sharedSkipReason ? `${detail} (the main scan also skipped Semgrep: ${sharedSkipReason})` : detail;
               })(),
-              remediation: "Install Semgrep (pipx install semgrep), then run `vibedoctor setup --apply` to confirm it resolves."
+              remediation: semgrepAdapter.installHint
             });
-          } else if (toolResult.status === "error" || toolResult.status === "timeout") {
+          } else if (toolResult.status === "timeout") {
             capabilities.push({
               id: "semgrep",
               status: "error",
-              cause: toolResult.status === "timeout" ? "timed_out" : "failed",
-              message:
-                toolResult.status === "timeout"
-                  ? `Semgrep exceeded its ${Math.round(toolResult.durationMs / 1000)}s budget, so its rules did not run over DPDP candidates.`
-                  : toolResult.stderr?.trim() || "Semgrep failed",
-              remediation:
-                toolResult.status === "timeout"
-                  ? "Raise runtime.tool_timeouts.semgrep in vibedoctor.yml, or narrow checks.dpdp.include."
-                  : "Run `vibedoctor tool retry semgrep` to see the full output."
+              cause: "timed_out",
+              message: `Semgrep exceeded its ${Math.round(toolResult.durationMs / 1000)}s budget, so its rules did not run over DPDP candidates.`,
+              remediation: "Raise runtime.tool_timeouts.semgrep in vibedoctor.yml, or narrow checks.dpdp.include."
             });
           } else {
-            const semgrepFindings = semgrepAdapter.parseResult(toolResult, semgrepCtx);
+            const execution = readScanResult(semgrepAdapter, toolResult, semgrepCtx);
+            const semgrepFindings = execution.findings;
             findings.push(...semgrepFindings);
             let mapped = 0;
             for (const finding of semgrepFindings) {
@@ -442,14 +448,11 @@ export async function collectOptionalScannerSignals(
               mapped += 1;
               mapPrivacyLikeFindingToSignals(finding, signals, dpdp.minConfidenceToReport, "semgrep");
             }
-            capabilities.push({
-              id: "semgrep",
-              status: "available",
-              cause: "ran",
-              message: `Semgrep ran (${semgrepFindings.length} finding(s); ${mapped} privacy-relevant mapped to DPDP evidence)`,
-              resolvedVia: toolResult.resolvedPath,
-              signalsContributed: mapped
-            });
+            const capability = capabilityFromExecution("semgrep", execution, mapped);
+            if (capability.status === "available") {
+              capability.message = `Semgrep ran (${semgrepFindings.length} finding(s); ${mapped} privacy-relevant mapped to DPDP evidence)`;
+            }
+            capabilities.push(capability);
           }
         }
       }

@@ -45,6 +45,8 @@ export type ToolRegistryEntry = {
   moduleProbe?: { runtime: RuntimeEngine; module: string };
 };
 
+export const semgrepInstallHint = "Install Semgrep 1.189.0 with `pipx install semgrep==1.189.0` or `uv tool install semgrep==1.189.0`.";
+
 export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   {
     id: "custom-leftovers",
@@ -224,7 +226,7 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
     runtime: "python",
     probeArgs: ["--version"],
     reason: "Additional security and correctness rules.",
-    installHint: "Install Semgrep with: pipx install semgrep, uv tool install semgrep, or your OS package manager."
+    installHint: semgrepInstallHint
   },
   {
     id: "presidio",

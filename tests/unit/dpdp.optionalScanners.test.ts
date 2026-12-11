@@ -9,7 +9,7 @@ import { defaultConfig } from "../../src/core/config";
 import type { Finding } from "../../src/core/finding";
 import { collectOptionalScannerSignals } from "../../src/dpdp/collectors/optionalScanners";
 import { loadCachedDpdpScanResult } from "../../src/dpdp/artifacts";
-import { runScan } from "../../src/core/engine";
+import { retryTool, runScan } from "../../src/core/engine";
 
 function finding(source: "presidio" | "semgrep", file: string): Finding {
   return {
@@ -172,7 +172,7 @@ describe("DPDP optional scanner orchestration", () => {
     expect(result.capabilities.map((item) => item.message)).toEqual(["Skipped in quick mode", "Skipped in quick mode"]);
   });
 
-  it("executes normal optional adapters once and reuses them in DPDP", async () => {
+  it.each([false, true])("reuses optional scanner results in DPDP (Semgrep errors: %s)", async (incomplete) => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "vibedoctor-dpdp-reuse-"));
     await fs.mkdir(path.join(root, "src"), { recursive: true });
     await fs.writeFile(path.join(root, "src", "index.ts"), "export const email = 'demo@example.com';\n", "utf8");
@@ -228,9 +228,14 @@ runtime:
         status: "ok" as const
       }
     }));
+    const output = incomplete ? {
+      results: [{ check_id: "test.rule", path: "src/index.ts", start: { line: 1 } }],
+      errors: [{ type: ["PartialParsing", [{ path: "src/broken.ts" }]], path: "src/broken.ts", message: "Unexpected token" }],
+      paths: { scanned: ["src/index.ts", "src/broken.ts"] }
+    } : { results: [], errors: [], paths: { scanned: ["src/index.ts"] } };
     const semgrepBuild = vi.fn(() => ({
       cmd: "node",
-      args: ["-e", "console.log(JSON.stringify({results: []}))"],
+      args: ["-e", `console.log(${JSON.stringify(JSON.stringify(output))})`],
       cwd: root,
       timeoutMs: 10_000
     }));
@@ -238,12 +243,28 @@ runtime:
     semgrepAdapter.buildScanCommand = semgrepBuild;
 
     try {
-      await runScan(root, "full");
+      const scan = await runScan(root, "full");
       expect(presidioRun).toHaveBeenCalledTimes(1);
       expect(semgrepBuild).toHaveBeenCalledTimes(1);
       const dpdp = await loadCachedDpdpScanResult(root);
       expect(dpdp?.capabilities.find((item) => item.id === "presidio")?.message).toContain("Reused presidio scan");
-      expect(dpdp?.capabilities.find((item) => item.id === "semgrep")?.message).toContain("Reused semgrep scan");
+      const semgrep = scan.capabilityMatrix.tools.find((item) => item.id === "semgrep");
+      const dpdpSemgrep = dpdp?.capabilities.find((item) => item.id === "semgrep");
+      expect(semgrep?.state).toBe(incomplete ? "partial" : "completed");
+      if (incomplete) {
+        expect(scan.completeness).toMatchObject({ comparable: false, incompleteTools: expect.arrayContaining(["semgrep"]) });
+        expect(scan.toolStatuses).toContainEqual(expect.objectContaining({ id: "semgrep", status: "partial" }));
+        expect(scan.findings).toEqual(expect.arrayContaining([expect.objectContaining({ source: "semgrep", title: "test.rule" })]));
+        expect(dpdpSemgrep).toMatchObject({ status: "error", message: expect.stringContaining("Unexpected token") });
+        expect(semgrep?.reason).toContain("src/broken.ts: PartialParsing: Unexpected token");
+        expect(await retryTool(root, "semgrep")).toMatchObject({
+          status: "partial",
+          findings: [expect.objectContaining({ title: "test.rule" })],
+          message: expect.stringContaining("Unexpected token")
+        });
+      } else {
+        expect(dpdpSemgrep?.message).toContain("Reused semgrep scan");
+      }
     } finally {
       presidioAdapter.runStandalone = originalPresidioRun;
       semgrepAdapter.buildScanCommand = originalSemgrepBuild;

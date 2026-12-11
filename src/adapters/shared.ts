@@ -28,10 +28,16 @@ export type ToolAdapter = {
   detect(ctx: ProjectContext, config: VibeDoctorConfig): Promise<boolean>;
   buildScanCommand?(ctx: ToolAdapterContext): CommandSpec;
   parseResult?(result: ToolResult, ctx: ToolAdapterContext): Finding[];
+  /** Interprets findings and coverage when both are encoded in the tool's output. */
+  parseScanResult?(result: ToolResult, ctx: ToolAdapterContext): Required<SharedToolExecution>;
   buildFixCommand?(ctx: ToolAdapterContext): CommandSpec;
   runStandalone?(ctx: ToolAdapterContext): Promise<{ findings: Finding[]; status?: ToolResult }>;
   installHint: string;
 };
+
+export function readScanResult(adapter: ToolAdapter, result: ToolResult, ctx: ToolAdapterContext): Required<SharedToolExecution> {
+  return adapter.parseScanResult?.(result, ctx) ?? { findings: adapter.parseResult?.(result, ctx) ?? [], status: result };
+}
 
 const MAX_TARGET_ARGS_LENGTH = 6_000;
 

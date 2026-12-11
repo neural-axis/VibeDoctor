@@ -1,9 +1,12 @@
 import { normalizeFilePath, type Finding } from "../core/finding";
-import { commandExistsOnWindowsPath } from "../core/toolRunner";
+import { commandExistsOnWindowsPath, type ToolResult } from "../core/toolRunner";
+import { semgrepInstallHint } from "../core/toolRegistry";
 import { adapterTargets, type ToolAdapter } from "./shared";
 
 type SemgrepOutput = {
-  results?: Array<{
+  errors?: Array<{ path?: string; type?: string | [string, ...unknown[]]; message?: string }>;
+  paths?: { scanned?: string[] };
+  results: Array<{
     check_id: string;
     path: string;
     start: { line: number };
@@ -21,7 +24,11 @@ type SemgrepOutput = {
 };
 
 function parseSemgrep(stdout: string): SemgrepOutput {
-  return stdout.trim() ? (JSON.parse(stdout) as SemgrepOutput) : {};
+  const output = JSON.parse(stdout) as SemgrepOutput | null;
+  if (!Array.isArray(output?.results) || (output.errors !== undefined && !Array.isArray(output.errors))) {
+    throw new Error("Expected Semgrep results and scan diagnostics in JSON.");
+  }
+  return output;
 }
 
 function mapSeverity(level: string | undefined): Finding["severity"] {
@@ -44,6 +51,25 @@ function mapConfidence(level: string | undefined): Finding["confidence"] {
   return "low";
 }
 
+function semgrepStatus(result: ToolResult, output: SemgrepOutput): ToolResult {
+  if (!output.errors?.length || result.status === "timeout") {
+    return result;
+  }
+
+  const examples = output.errors.slice(0, 3).map((error) => {
+    const type = Array.isArray(error.type) ? error.type[0] : error.type;
+    const message = error.message?.replace(/\s+/g, " ").trim().slice(0, 200);
+    return [error.path, type, message].filter(Boolean).join(": ");
+  }).filter(Boolean);
+  const detail = `Semgrep reported ${output.errors.length} scan error(s).${examples.length ? ` ${examples.join(" | ")}` : ""}`;
+  const failed = result.status === "error" || output.paths?.scanned?.length === 0;
+  return {
+    ...result,
+    status: failed ? "error" : "ok",
+    coverage: { scope: failed ? "none" : "scoped", detail }
+  };
+}
+
 export const semgrepAdapter: ToolAdapter = {
   id: "semgrep",
   category: "security",
@@ -61,6 +87,8 @@ export const semgrepAdapter: ToolAdapter = {
       args: [
         "scan",
         "--json",
+        "--metrics=off",
+        "--disable-version-check",
         "--no-git-ignore",
         "--config",
         "auto",
@@ -70,8 +98,12 @@ export const semgrepAdapter: ToolAdapter = {
       timeoutMs: 300_000
     };
   },
-  parseResult(result, ctx) {
-    return (parseSemgrep(result.stdout).results ?? []).map((item) => ({
+  parseScanResult(result, ctx) {
+    if (!result.stdout.trim() && result.status !== "ok") {
+      return { findings: [], status: result };
+    }
+    const output = parseSemgrep(result.stdout);
+    const findings = output.results.map<Finding>((item) => ({
       id: `semgrep:${item.path}:${item.start.line}:${item.check_id}`,
       source: "semgrep",
       category: item.extra?.metadata?.category === "correctness" ? "correctness" : "security",
@@ -92,6 +124,7 @@ export const semgrepAdapter: ToolAdapter = {
       },
       scoreImpact: 0
     }));
+    return { findings, status: semgrepStatus(result, output) };
   },
-  installHint: "Install Semgrep with: pipx install semgrep or your package manager."
+  installHint: semgrepInstallHint
 };

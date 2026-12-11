@@ -4,10 +4,13 @@ import { gitleaksAdapter } from "../../src/adapters/gitleaks";
 import { knipAdapter } from "../../src/adapters/knip";
 import { lizardAdapter } from "../../src/adapters/lizard";
 import { osvScannerAdapter } from "../../src/adapters/osvScanner";
+import { ruffAdapter } from "../../src/adapters/ruff";
+import { semgrepAdapter } from "../../src/adapters/semgrep";
 import { buildJscpdArgs } from "../../src/adapters/jscpd";
 import { tscAdapter } from "../../src/adapters/tsc";
 import { vultureAdapter } from "../../src/adapters/vulture";
-import type { ToolAdapterContext } from "../../src/adapters/shared";
+import { readScanResult, type ToolAdapterContext } from "../../src/adapters/shared";
+import { defaultConfig } from "../../src/core/config";
 import type { ToolResult } from "../../src/core/toolRunner";
 
 const ctx: ToolAdapterContext = {
@@ -42,6 +45,51 @@ function toolResult(stdout: string, stderr = "", exitCode = 1): ToolResult {
 }
 
 describe("adapter parsing", () => {
+  it.each([
+    ["safe", true, true],
+    ["unsafe", true, false],
+    ["display-only", false, false],
+    [undefined, false, false]
+  ])("uses Ruff's fix applicability (%s)", (applicability, isAutofixable, safeToAutofix) => {
+    const result = toolResult(JSON.stringify([{
+      filename: "main.py",
+      code: "B014",
+      name: "duplicate-handler-exception",
+      message: "Duplicate exception",
+      location: { row: 4 },
+      fix: { applicability }
+    }]));
+    expect(ruffAdapter.parseResult!(result, ctx)[0]).toMatchObject({
+      title: "B014", isAutofixable, safeToAutofix,
+      fixCommand: safeToAutofix ? "vibedoctor fix --safe" : undefined
+    });
+  });
+
+  it("builds read-only Ruff scans and limits fixes to safe edits in scope", () => {
+    const config = structuredClone(defaultConfig);
+    config.paths.exclude = ["generated/**"];
+    const scoped = { ...ctx, config, project: { ...ctx.project, projectFiles: ["main.py", "generated/mod.py"] } };
+    const scan = ruffAdapter.buildScanCommand!(scoped).args;
+    const fix = ruffAdapter.buildFixCommand!(scoped).args;
+    expect(scan).toEqual(expect.arrayContaining(["main.py", "--no-fix", "--no-fix-only", "--force-exclude"]));
+    expect(fix).toEqual(expect.arrayContaining(["main.py", "--fix", "--no-unsafe-fixes", "--force-exclude"]));
+    expect(scan).not.toContain("generated/mod.py");
+    expect(fix).not.toContain("generated/mod.py");
+  });
+
+  it("marks Semgrep reports with no scanned files and diagnostics as failed", () => {
+    const result = toolResult(JSON.stringify({
+      results: [],
+      errors: [{ type: "Rule parse error", message: "Invalid Python rule" }],
+      paths: { scanned: [] }
+    }), "", 0);
+    expect(readScanResult(semgrepAdapter, result, ctx)).toMatchObject({
+      findings: [],
+      status: { status: "error", coverage: { scope: "none", detail: expect.stringContaining("Invalid Python rule") } }
+    });
+    expect(() => readScanResult(semgrepAdapter, toolResult("{}", "", 0), ctx)).toThrow("Expected Semgrep results");
+  });
+
   it("maps gitleaks findings to critical security issues", () => {
     const findings = gitleaksAdapter.parseResult!(
       toolResult('[{"RuleID":"generic-api-key","Description":"Potential secret","File":"src/config.ts","StartLine":12,"Match":"token=abc"}]'),

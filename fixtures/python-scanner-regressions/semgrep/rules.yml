@@ -1,0 +1,13 @@
+rules:
+  - id: python-template
+    languages: [python]
+    severity: INFO
+    message: Found a template string.
+    pattern: 't"Hello {$NAME}"'
+  - id: python-try-body
+    languages: [python]
+    severity: INFO
+    message: Found a print in a try body.
+    pattern: |
+      try:
+          print($VALUE)

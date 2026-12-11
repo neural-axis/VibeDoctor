@@ -23,6 +23,7 @@ import { dpdpAdapter } from "../adapters/dpdp";
 import { customRefactorAdapter } from "../adapters/customRefactor";
 import { detectDeadChains } from "../adapters/customDeadChain";
 import { flowDoctorAdapter } from "../adapters/flowDoctor";
+import { readScanResult } from "../adapters/shared";
 import { buildAgentDiagnosis, type AgentDiagnosis } from "./agentDiagnosis";
 import { rankFindings } from "./riskRanker";
 import { buildScanContext } from "./scanContext";
@@ -142,7 +143,7 @@ export type ScanCompleteness = {
 
 export type ToolStatusSummary = {
   id: string;
-  status: ToolResult["status"];
+  status: ToolResult["status"] | "partial";
   message?: string;
   command?: string;
 };
@@ -295,7 +296,7 @@ export function withReportingDefaults(partial: Partial<ScanOutput> & Pick<ScanOu
 
 export type ToolRetryOutput = {
   tool: string;
-  status: ToolResult["status"];
+  status: ToolStatusSummary["status"];
   timeoutSeconds: number;
   findings: Finding[];
   message?: string;
@@ -468,8 +469,11 @@ export function createAgentPlan(
     doNotTouch: [
       ...scan.skippedTools.map((tool) => `Do not assume ${tool.id} was fully checked because the tool was skipped.`),
       ...toolStatuses
-        .filter((tool) => tool.status === "timeout" || tool.status === "error")
-        .map((tool) => `Do not treat the health score as complete because ${tool.id} ${tool.status === "timeout" ? "timed out" : "failed"}.`)
+        .filter((tool) => tool.status === "timeout" || tool.status === "error" || tool.status === "partial")
+        .map((tool) => {
+          const result = tool.status === "timeout" ? "timed out" : tool.status === "partial" ? "ran with partial coverage" : "failed";
+          return `Do not treat the health score as complete because ${tool.id} ${result}.`;
+        })
     ],
     recoveryActions,
     tasks
@@ -531,6 +535,9 @@ function firstUsefulLine(value: string): string | undefined {
 }
 
 function summarizeToolStatus(status: ToolResult): Pick<ToolStatusSummary, "message" | "command"> {
+  if (status.coverage && status.coverage.scope !== "full") {
+    return { message: status.coverage.detail, command: status.command };
+  }
   if (status.status === "ok" || status.status === "skipped") {
     return {};
   }
@@ -552,6 +559,9 @@ function forgiveKnownToolQuirks(
   findingsCount = 0
 ): { status: "ok"; message?: string } | undefined {
   if (result.status !== "error") {
+    return undefined;
+  }
+  if (toolId === "semgrep") {
     return undefined;
   }
 
@@ -627,7 +637,7 @@ async function runAdapter(
     return adapter.runStandalone(ctx);
   }
 
-  if (!adapter.buildScanCommand || !adapter.parseResult) {
+  if (!adapter.buildScanCommand || (!adapter.parseResult && !adapter.parseScanResult)) {
     return {
       findings: [],
       status: {
@@ -668,12 +678,13 @@ async function runAdapter(
   // A parse failure is reported rather than swallowed: a tool that ran but whose
   // output could not be read has not actually checked anything.
   try {
-    return { findings: adapter.parseResult(status, ctx) ?? [], status, timeoutSeconds };
+    return { ...readScanResult(adapter, status, ctx), timeoutSeconds };
   } catch (error) {
+    const parseError = `Could not parse ${adapter.id} output: ${error instanceof Error ? error.message : String(error)}`;
     return {
       findings: [],
-      status,
-      parseError: `Could not parse ${adapter.id} output: ${error instanceof Error ? error.message : String(error)}`,
+      status: status.status === "ok" ? { ...status, status: "error", stderr: parseError } : status,
+      parseError,
       timeoutSeconds
     };
   }
@@ -807,7 +818,9 @@ function reasonForCapability(
     case "partial":
       return {
         reason: run.status?.coverage?.detail ?? "Covered only part of the requested scope.",
-        remediation: `Raise runtime.tool_timeouts.${id} in vibedoctor.yml, or run \`vibedoctor tool retry ${id}\` with a longer budget.`
+        remediation: run.status?.status === "timeout"
+          ? `Raise runtime.tool_timeouts.${id} in vibedoctor.yml, or run \`vibedoctor tool retry ${id}\` with a longer budget.`
+          : `Review the scan diagnostics and run \`vibedoctor tool retry ${id}\`.`
       };
     case "timed_out":
       return {
@@ -1101,7 +1114,7 @@ function deriveLegacyStatuses(
 
     toolStatuses.push({
       id: tool.id,
-      status: tool.state === "timed_out" ? "timeout" : tool.state === "failed" ? "error" : "ok",
+      status: tool.state === "timed_out" ? "timeout" : tool.state === "failed" ? "error" : tool.state === "partial" ? "partial" : "ok",
       message: tool.state === "completed" ? undefined : tool.reason,
       command: tool.command
     });
@@ -1134,7 +1147,7 @@ export async function retryTool(root: string, toolId: string, timeoutSeconds?: n
   const { config } = await loadConfig(root);
   const project = await detectProject(root, config.paths.exclude);
   const adapter = ALL_ADAPTERS.find((candidate) => candidate.id === toolId);
-  if (!adapter || !adapter.buildScanCommand || !adapter.parseResult) {
+  if (!adapter || !adapter.buildScanCommand || (!adapter.parseResult && !adapter.parseScanResult)) {
     return {
       tool: toolId,
       status: "skipped",
@@ -1154,12 +1167,14 @@ export async function retryTool(root: string, toolId: string, timeoutSeconds?: n
   );
   const command = adapter.buildScanCommand(ctx);
   command.timeoutMs = seconds * 1000;
-  const result = await runCommand(command, adapter.installHint);
+  let result = await runCommand(command, adapter.installHint);
   let parseError: string | undefined;
   let findings: Finding[] = [];
   if (result.status !== "skipped") {
     try {
-      findings = adapter.parseResult(result, ctx) ?? [];
+      const scan = readScanResult(adapter, result, ctx);
+      findings = scan.findings;
+      result = scan.status;
     } catch (error) {
       // A run that produced unparseable output is not a success; report it so
       // agents do not mistake "ok with zero findings" for a clean result.
@@ -1167,7 +1182,11 @@ export async function retryTool(root: string, toolId: string, timeoutSeconds?: n
     }
   }
   const forgiven = forgiveKnownToolQuirks(toolId, result, findings.length);
-  const status = parseError ? "error" : forgiven?.status ?? result.status;
+  const status = parseError
+    ? "error"
+    : result.status === "ok" && result.coverage?.scope === "scoped"
+      ? "partial"
+      : forgiven?.status ?? result.status;
   const summary = summarizeToolStatus(result);
   return {
     tool: toolId,
@@ -1188,7 +1207,7 @@ function buildRecoveryActions(
   skippedTools: SkippedToolSummary[] = []
 ): RecoveryAction[] {
   const failed = toolStatuses
-    .filter((tool) => tool.status === "timeout" || tool.status === "error")
+    .filter((tool) => tool.status === "timeout" || tool.status === "error" || tool.status === "partial")
     .map((tool) => ({
       id: `recover-${tool.id}`,
       tool: tool.id,

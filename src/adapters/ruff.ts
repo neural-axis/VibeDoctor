@@ -1,6 +1,6 @@
 import type { Finding } from "../core/finding";
 import { normalizeFilePath } from "../core/finding";
-import { adapterTargets, type ToolAdapter } from "./shared";
+import { adapterTargets, type ToolAdapter, type ToolAdapterContext } from "./shared";
 import { currentPolicy } from "../core/executionPolicy";
 
 type RuffItem = {
@@ -9,7 +9,7 @@ type RuffItem = {
   message: string;
   location: { row: number };
   end_location?: { row: number };
-  fix?: unknown;
+  fix?: { applicability?: string } | null;
 };
 
 function parseRuffOutput(stdout: string): RuffItem[] {
@@ -31,6 +31,15 @@ function mapSeverity(code: string): Finding["severity"] {
   return "low";
 }
 
+function ruffTargets(ctx: ToolAdapterContext): string[] {
+  const excludes = ctx.config.paths.exclude;
+  return [
+    ...adapterTargets(ctx, /\.py$/i),
+    "--force-exclude",
+    ...(excludes.length > 0 ? ["--extend-exclude", excludes.join(",")] : [])
+  ];
+}
+
 export const ruffAdapter: ToolAdapter = {
   id: "ruff",
   category: "correctness",
@@ -38,18 +47,17 @@ export const ruffAdapter: ToolAdapter = {
     return project.languages.includes("python");
   },
   buildScanCommand(ctx) {
-    const targets = adapterTargets(ctx, /\.py$/i);
-    const excludePatterns = ctx.config.paths.exclude.length > 0 ? ["--exclude", ctx.config.paths.exclude.join(",")] : [];
     return {
       tool: "ruff",
       cmd: "ruff",
       // Explicit profiles leave the scanned repository unchanged: no .ruff_cache is written.
       args: [
         "check",
-        ...targets,
+        ...ruffTargets(ctx),
+        "--no-fix",
+        "--no-fix-only",
         "--output-format",
         "json",
-        ...excludePatterns,
         ...(currentPolicy().profile === "default" ? [] : ["--no-cache"])
       ],
       cwd: ctx.root,
@@ -74,9 +82,9 @@ export const ruffAdapter: ToolAdapter = {
       startLine: item.location.row,
       endLine: item.end_location?.row,
       isNew: true,
-      isAutofixable: Boolean(item.fix),
-      safeToAutofix: Boolean(item.fix),
-      fixCommand: "ruff check . --fix && ruff format .",
+      isAutofixable: item.fix?.applicability === "safe" || item.fix?.applicability === "unsafe",
+      safeToAutofix: item.fix?.applicability === "safe",
+      fixCommand: item.fix?.applicability === "safe" ? "vibedoctor fix --safe" : undefined,
       agentInstruction: "Apply the Ruff fix if safe, then rerun the affected Python tests.",
       tags: ["python", "lint"],
       evidence: {
@@ -89,7 +97,7 @@ export const ruffAdapter: ToolAdapter = {
     return {
       tool: "ruff",
       cmd: "ruff",
-      args: ["check", ".", "--fix"],
+      args: ["check", ...ruffTargets(ctx), "--fix", "--no-unsafe-fixes"],
       cwd: ctx.root,
       timeoutMs: 60_000,
       runtime: ctx.toolRuntime
