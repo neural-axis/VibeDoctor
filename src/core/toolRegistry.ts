@@ -45,7 +45,8 @@ export type ToolRegistryEntry = {
   moduleProbe?: { runtime: RuntimeEngine; module: string };
 };
 
-export const semgrepInstallHint = "Install Semgrep 1.189.0 with `pipx install semgrep==1.189.0` or `uv tool install semgrep==1.189.0`.";
+export const semgrepInstallHint =
+  "Optional: VibeDoctor's built-in Guard rules already cover core security checks. For extra depth, install Semgrep 1.190.0 with `pipx install semgrep==1.190.0` or `uv tool install semgrep==1.190.0`.";
 
 export const TOOL_REGISTRY: ToolRegistryEntry[] = [
   {
@@ -231,7 +232,7 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
     priority: "recommended",
     runtime: "python",
     probeArgs: ["--version"],
-    reason: "Additional security and correctness rules.",
+    reason: "Optional extra depth on top of the built-in Guard rules (Semgrep registry packs for the project's languages; needs network).",
     installHint: semgrepInstallHint
   },
   {

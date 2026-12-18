@@ -1,7 +1,22 @@
 import { normalizeFilePath, type Finding } from "../core/finding";
 import { commandExistsOnWindowsPath, type ToolResult } from "../core/toolRunner";
 import { semgrepInstallHint } from "../core/toolRegistry";
+import type { ProjectContext } from "../core/projectDetector";
 import { adapterTargets, type ToolAdapter } from "./shared";
+
+/**
+ * Named registry packs, not `--config auto`: auto refuses to run with
+ * `--metrics=off` and picks different rules from one day to the next. Semgrep
+ * is an optional extra on top of the built-in Guard rules, so when it cannot
+ * fetch these (offline, proxy) the scan still has its core security checks.
+ */
+export function semgrepConfigs(project: Pick<ProjectContext, "languages">): string[] {
+  const configs: string[] = [];
+  if (project.languages.includes("python")) configs.push("p/python");
+  // p/javascript already covers TypeScript (p/typescript is the same pack).
+  if (project.languages.includes("javascript") || project.languages.includes("typescript")) configs.push("p/javascript");
+  return configs;
+}
 
 type SemgrepOutput = {
   errors?: Array<{ path?: string; type?: string | [string, ...unknown[]]; message?: string }>;
@@ -90,8 +105,7 @@ export const semgrepAdapter: ToolAdapter = {
         "--metrics=off",
         "--disable-version-check",
         "--no-git-ignore",
-        "--config",
-        "auto",
+        ...semgrepConfigs(ctx.project).flatMap((config) => ["--config", config]),
         ...targets
       ],
       cwd: ctx.root,

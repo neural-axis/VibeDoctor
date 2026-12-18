@@ -82,7 +82,8 @@ Override the tool cache with `VIBEDOCTOR_TOOL_CACHE`. Disable downloads with `VI
 ## What VibeDoctor checks
 
 - Type and lint failures from TypeScript, Pyright, Ruff, Biome, and similar local tools.
-- Secrets, vulnerable dependencies, and insecure patterns from Gitleaks, OSV-Scanner, Semgrep, and project-native scanners when available.
+- Insecure code patterns from Guard, VibeDoctor's built-in rules for Python and JS/TS: SQL and shell injection, `eval`, unsafe YAML and pickle loading, disabled TLS checks, hard-coded JWT and framework keys, server secrets exposed through `NEXT_PUBLIC_`/`VITE_` variables, unsanitized HTML, credentials in logs. Guard runs offline with nothing to install.
+- Secrets, vulnerable dependencies, and extra security rules from Gitleaks, OSV-Scanner, Semgrep (optional, for extra depth), and project-native scanners when available.
 - Dead or unused code from Knip, Vulture, deptry, and VibeDoctor's dead-chain detector.
 - AI and legacy leftovers such as stale TODOs, commented-out code, fallback flags, and half-removed features.
 - Refactor-readiness hotspots, duplication, complexity, tests, and coverage signals.

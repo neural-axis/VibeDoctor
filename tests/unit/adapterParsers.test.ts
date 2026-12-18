@@ -90,6 +90,13 @@ describe("adapter parsing", () => {
     expect(() => readScanResult(semgrepAdapter, toolResult("{}", "", 0), ctx)).toThrow("Expected Semgrep results");
   });
 
+  it("runs Semgrep with named packs, never --config auto (which refuses --metrics=off)", () => {
+    const args = semgrepAdapter.buildScanCommand!({ ...ctx, config: structuredClone(defaultConfig) }).args;
+    expect(args).toContain("--metrics=off");
+    expect(args).not.toContain("auto");
+    expect(args.join(" ")).toContain("--config p/python --config p/javascript");
+  });
+
   it("maps gitleaks findings to critical security issues", () => {
     const findings = gitleaksAdapter.parseResult!(
       toolResult('[{"RuleID":"generic-api-key","Description":"Potential secret","File":"src/config.ts","StartLine":12,"Match":"token=abc"}]'),
