@@ -1,5 +1,6 @@
 import type { Severity } from "../core/finding";
 import { getControlById } from "./catalogue";
+import { GUARD_DPDP_CONTROLS } from "./collectors/guard";
 import type { ControlResult, ControlStatusCounts, DpdpCapabilityStatus, DpdpScores } from "./types";
 
 /**
@@ -124,12 +125,21 @@ export function countStatuses(controls: ControlResult[]): ControlStatusCounts {
  * and a gap detector's silence was credited at 0.85 either way. That let a
  * posture score climb because a scanner was missing, which is exactly backwards.
  */
-export function hasSupportingCoverage(capabilities: DpdpCapabilityStatus[]): boolean {
+export function hasSupportingCoverage(capabilities: DpdpCapabilityStatus[], controlId?: string): boolean {
   const optional = capabilities.filter((capability) => capability.id === "presidio" || capability.id === "semgrep");
   if (optional.length === 0) {
     return true;
   }
-  return optional.some((capability) => capability.status === "available");
+  if (optional.some((capability) => capability.status === "available")) {
+    return true;
+  }
+  // The built-in Guard rules look for exactly these controls' patterns, so
+  // their silence is informative there, and only there.
+  return (
+    controlId !== undefined &&
+    GUARD_DPDP_CONTROLS.has(controlId) &&
+    capabilities.some((capability) => capability.id === "guard" && capability.status === "available")
+  );
 }
 
 /** Points contributed by one control status toward technical posture (0–1). */
@@ -186,11 +196,9 @@ export function computeTechnicalPostureScore(controls: ControlResult[], capabili
     return 100;
   }
 
-  const coverageComplete = hasSupportingCoverage(capabilities);
-
   let points = 0;
   for (const control of observable) {
-    points += posturePointsForControl(control, coverageComplete);
+    points += posturePointsForControl(control, hasSupportingCoverage(capabilities, control.controlId));
   }
 
   return Math.max(0, Math.min(100, Math.round((points / observable.length) * 100)));

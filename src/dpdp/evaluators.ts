@@ -262,7 +262,7 @@ function evaluateInsecureHttp(control: ControlDefinition, ctx: EvaluationContext
     control,
     ctx,
     "insecure-http",
-    "Cleartext HTTP URLs observed near personal-data context.",
+    "Insecure transport near personal-data context: cleartext HTTP URLs or disabled TLS certificate verification.",
     "No cleartext HTTP personal-data transport signals observed."
   );
 }

@@ -5,6 +5,7 @@ import type { DpdpCapabilityStatus, TechnicalSignalBag } from "../types";
 import { resolveDpdpCandidateFiles, type DpdpScanScope } from "../paths";
 import { confidenceMeetsThreshold, filterSignalsByConfidence } from "./confidence";
 import { collectDependencySignals } from "./dependencies";
+import { collectGuardSignals } from "./guard";
 import { collectLifecycleSignals } from "./lifecycle";
 import { collectOptionalScannerSignals } from "./optionalScanners";
 import { collectPrivacySignals, classifyPrivacyFindingTags } from "./privacyBridge";
@@ -43,7 +44,9 @@ export async function collectDpdpSignals(
   const optional = await collectOptionalScannerSignals(ctx, candidates, {
     enabled: options.optionalScannersEnabled
   });
-  const signals: TechnicalSignalBag[] = [...privacySignals, ...optional.signals];
+  // Guard is built in, so it runs in every mode, quick included.
+  const guard = await collectGuardSignals(ctx, candidates);
+  const signals: TechnicalSignalBag[] = [...privacySignals, ...optional.signals, ...guard.signals];
 
   let filesScanned = 0;
   for (const file of candidates) {
@@ -77,7 +80,7 @@ export async function collectDpdpSignals(
     filesScanned,
     scope: resolution.scope,
     scopeCapability: resolution.capability,
-    optionalCapabilities: optional.capabilities,
+    optionalCapabilities: [...optional.capabilities, guard.capability],
     candidateFiles: candidates
   };
 }

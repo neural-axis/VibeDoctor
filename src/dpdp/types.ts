@@ -157,7 +157,7 @@ export type EvidenceItem = {
   detectionMethod: string;
   confidence: Confidence;
   confidenceScore?: number;
-  provenance: "deterministic" | "technical_signal" | "declared" | "presidio" | "semgrep" | "privacy-detector";
+  provenance: "deterministic" | "technical_signal" | "declared" | "presidio" | "semgrep" | "privacy-detector" | "guard";
   relatedControls: string[];
   certainty: ObservationCertainty;
   /** Masked/classified summary only — never raw PII. */
