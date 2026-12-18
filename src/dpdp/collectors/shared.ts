@@ -34,6 +34,42 @@ export function lineHasAuth(line: string, nearby: string): boolean {
 }
 
 /** Wider multi-line window for depth-sensitive detectors. */
+/**
+ * Which lines are prose rather than code: line comments, block comments and Python
+ * triple-quoted strings (docstrings). A URL in a comment describes behaviour; it is not a
+ * request the code makes. Line-based, so a code line that also opens a block is treated as code.
+ */
+export function proseLines(lines: string[]): boolean[] {
+  const prose: boolean[] = [];
+  let block: "*/" | '"""' | "'''" | null = null;
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (block) {
+      prose.push(true);
+      if (trimmed.includes(block)) block = null;
+      continue;
+    }
+    if (/^(?:#|\/\/|\*)/.test(trimmed)) {
+      prose.push(true);
+      continue;
+    }
+    const opener = /^(?:[rRbBuUfF]{0,2})("""|''')/.exec(trimmed);
+    if (opener) {
+      prose.push(true);
+      const rest = trimmed.slice(opener[0].length);
+      if (!rest.includes(opener[1])) block = opener[1] as '"""' | "'''";
+      continue;
+    }
+    if (trimmed.startsWith("/*")) {
+      prose.push(true);
+      if (!trimmed.includes("*/")) block = "*/";
+      continue;
+    }
+    prose.push(false);
+  }
+  return prose;
+}
+
 export function windowAround(lines: string[], index: number, before = 5, after = 8): string {
   return lines.slice(Math.max(0, index - before), Math.min(lines.length, index + after + 1)).join("\n");
 }

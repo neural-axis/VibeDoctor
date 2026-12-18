@@ -1,5 +1,17 @@
 import type { TechnicalSignalBag } from "../types";
-import { fileHasGlobalAuth, lineHasAuth, PII_KEYWORD, pushSignal, windowAround } from "./shared";
+import { fileHasGlobalAuth, lineHasAuth, PII_KEYWORD, proseLines, pushSignal, windowAround } from "./shared";
+
+/** http:// URLs that leave the machine: loopback, reserved example domains and XML/JSON schema identifiers are excluded. */
+function cleartextUrls(line: string): string[] {
+  return [...line.matchAll(/\bhttp:\/\/([^\s"'`/:]+)/gi)]
+    .map((match) => match[1].toLowerCase())
+    .filter(
+      (host) =>
+        !/^(?:localhost|127(?:\.\d+){3}|0\.0\.0\.0|\[::1\]|[\w.-]+\.(?:local|localhost|test|example|invalid))$/.test(host) &&
+        !/(?:^|\.)example\.(?:com|net|org)$/.test(host) &&
+        !/(?:^|\.)(?:w3\.org|json-schema\.org|schemas\.xmlsoap\.org|xmlns\.com|purl\.org)$/.test(host)
+    );
+}
 
 /**
  * Safeguard / gap detectors with multi-line depth for logs, LLM prompts, and route auth.
@@ -28,6 +40,7 @@ export function collectSafeguardSignals(
     }
   }
 
+  const prose = proseLines(lines);
   for (const [index, line] of lines.entries()) {
     const lineNumber = index + 1;
     const window = windowAround(lines, index, 3, 4);
@@ -73,7 +86,7 @@ export function collectSafeguardSignals(
       });
     }
 
-    if (/\bhttps?:\/\/[^\s"'`]+/i.test(line) && /\bhttp:\/\//i.test(line) && PII_KEYWORD.test(window)) {
+    if (!prose[index] && cleartextUrls(line).length > 0 && PII_KEYWORD.test(window)) {
       pushSignal(signals, {
         kind: "safeguard_gap",
         file,

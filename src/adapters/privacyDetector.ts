@@ -100,6 +100,18 @@ export function confidenceFromScore(score: number): Confidence {
   return "low";
 }
 
+/**
+ * Luhn alone accepts placeholders: sixteen zeros pass, and so do digit runs inside UUIDs and
+ * hashes. Card issuer numbers start with 2-6 (Mastercard 2/5, Amex 3, Visa 4, Discover/RuPay 6).
+ */
+export function isPlausibleCardNumber(digits: string, line: string, index: number): boolean {
+  if (!/^[2-6]/.test(digits) || /^(\d)\1+$/.test(digits)) return false;
+  const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+  for (const match of line.matchAll(uuid))
+    if (index >= (match.index ?? 0) && index < (match.index ?? 0) + match[0].length) return false;
+  return true;
+}
+
 export function passesLuhn(value: string): boolean {
   const digits = normalizeDigits(value);
   if (digits.length < 13 || digits.length > 19) {
@@ -422,7 +434,7 @@ function findValueMatches(file: string, line: string, lineNumber: number, ctx: T
 
   for (const match of line.matchAll(/\b(?:\d[ -]?){13,19}\b/g)) {
     const digits = normalizeDigits(match[0]);
-    if (passesLuhn(digits)) {
+    if (passesLuhn(digits) && isPlausibleCardNumber(digits, line, match.index ?? 0)) {
       matches.push(
         makeValueMatch(
           file,

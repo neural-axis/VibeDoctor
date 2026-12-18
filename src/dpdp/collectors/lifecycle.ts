@@ -179,7 +179,12 @@ export function collectLifecycleSignals(
       });
     }
 
-    if (/\b(is[_-]?child|under[_-]?18|age[_-]?gate|parental[_-]?consent|guardian[_-]?consent|date_of_birth|age\s*[<>=])/i.test(line)) {
+    if (
+      /\b(is[_-]?child|under[_-]?18|age[_-]?gate|parental[_-]?consent|guardian[_-]?consent|date_of_birth)/i.test(line) ||
+      // "age < 18" compares a person's age; "age = now - seen", "max-age=600" and
+      // "age <= timedelta(days=7)" measure time, not people.
+      /(?<![-.\w])age\s*(?:<=|>=|==|<|>)(?![=\s]*(?:timedelta|duration|datetime|\d+\s*(?:ms|s|secs?|seconds?|mins?|minutes?|h|hours?|d|days?|weeks?)\b))/i.test(line)
+    ) {
       const isGuardian = /parental|guardian/i.test(line);
       pushSignal(signals, {
         kind: "consent",
