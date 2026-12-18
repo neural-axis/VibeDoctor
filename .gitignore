@@ -49,3 +49,6 @@ docs/assets/*.mp4
 
 # Local code-search tool cache
 .workhorse/
+
+# Local screenshots and scratch output
+artifacts/
