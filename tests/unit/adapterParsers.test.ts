@@ -71,8 +71,8 @@ describe("adapter parsing", () => {
     const scoped = { ...ctx, config, project: { ...ctx.project, projectFiles: ["main.py", "generated/mod.py"] } };
     const scan = ruffAdapter.buildScanCommand!(scoped).args;
     const fix = ruffAdapter.buildFixCommand!(scoped).args;
-    expect(scan).toEqual(expect.arrayContaining(["main.py", "--no-fix", "--no-fix-only", "--force-exclude"]));
-    expect(fix).toEqual(expect.arrayContaining(["main.py", "--fix", "--no-unsafe-fixes", "--force-exclude"]));
+    expect(scan).toEqual(expect.arrayContaining(["main.py", "--no-fix", "--no-fix-only", "--no-preview", "--force-exclude"]));
+    expect(fix).toEqual(expect.arrayContaining(["main.py", "--fix", "--no-unsafe-fixes", "--no-preview", "--force-exclude"]));
     expect(scan).not.toContain("generated/mod.py");
     expect(fix).not.toContain("generated/mod.py");
   });

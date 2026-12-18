@@ -22,7 +22,7 @@ export type ManagedToolSpec = {
   artifacts: Record<string, ManagedArtifact>;
 };
 
-const RUFF_VERSION = "0.17.7";
+const RUFF_VERSION = "0.17.8";
 const RUFF_BASE = `https://releases.astral.sh/github/ruff/releases/download/${RUFF_VERSION}`;
 
 const GITLEAKS_VERSION = "8.30.1";
@@ -38,43 +38,43 @@ export const MANAGED_TOOLS: Record<string, ManagedToolSpec> = {
     artifacts: {
       "win32-x64": {
         url: `${RUFF_BASE}/ruff-x86_64-pc-windows-msvc.zip`,
-        sha256: "e19951c2aaa3df1a94259d2f56e02e3e7eeffa4d275c094b559d1adf9dd0d7a1",
+        sha256: "ed862f3aa59beac013c20006dc283b2b8db9ffe2eae04d2fbe36e2ada9c2bed0",
         archive: "zip",
         binary: "ruff.exe"
       },
       "win32-arm64": {
         url: `${RUFF_BASE}/ruff-aarch64-pc-windows-msvc.zip`,
-        sha256: "291b2b6f17d5e539e105bf617e9aa19a232b4df2eed7e0d9365a67a02bf3864f",
+        sha256: "fddc23e264ebc264a3cb9bd756de5790aebf207537a21c29b135e8895dedf6b3",
         archive: "zip",
         binary: "ruff.exe"
       },
       "darwin-x64": {
         url: `${RUFF_BASE}/ruff-x86_64-apple-darwin.tar.gz`,
-        sha256: "bc02f80afc48d0ff3d07c1eab066901f5119283eda815a315ac0c6cfbfb604a3",
+        sha256: "5e195932481573e33ff329a081bf115d0f6aa551d81375810e6a23dcdedf6fb4",
         archive: "tar.gz",
         binary: "ruff"
       },
       "darwin-arm64": {
         url: `${RUFF_BASE}/ruff-aarch64-apple-darwin.tar.gz`,
-        sha256: "85eeaf4bebec0a151e030f923096612a2a4eb6b55c676a8842f407ad2fac5ccf",
+        sha256: "4a03725c823daa642e533db3a50b8d76b11149626ec39b0bcc1ad4b356704f5b",
         archive: "tar.gz",
         binary: "ruff"
       },
       "linux-x64": {
         url: `${RUFF_BASE}/ruff-x86_64-unknown-linux-gnu.tar.gz`,
-        sha256: "1dedddb9cf7cf14b1e15192a5b8fc916a0fcab9517ada3a1a861f9cbcdd3a3cf",
+        sha256: "eb8f0373b712c82e328f85665d1db98ca3442c7e3a7bf6ba64bc9cbaaf94d5d5",
         archive: "tar.gz",
         binary: "ruff"
       },
       "linux-arm64": {
         url: `${RUFF_BASE}/ruff-aarch64-unknown-linux-gnu.tar.gz`,
-        sha256: "e89128ab7eee13d3d641b40098146ad7d4171f70bbb11a358838dc019a9dede3",
+        sha256: "331d7d3e4a1c2f2faf54336f796c5b77f31befd57fab370b9eeec02b29c46e19",
         archive: "tar.gz",
         binary: "ruff"
       },
       "linux-x64-musl": {
         url: `${RUFF_BASE}/ruff-x86_64-unknown-linux-musl.tar.gz`,
-        sha256: "f1be1196d663ca7cb4809fdb9fa1739987e6b4bde5a34b3b699d489199cdc212",
+        sha256: "fdd7fac9ac7658db5c045c6683438e08e3f524f9bad68ed7e898b96e3915b96e",
         archive: "tar.gz",
         binary: "ruff"
       }

@@ -35,6 +35,9 @@ function ruffTargets(ctx: ToolAdapterContext): string[] {
   const excludes = ctx.config.paths.exclude;
   return [
     ...adapterTargets(ctx, /\.py$/i),
+    // Preview rules and defaults change between Ruff releases; a project's
+    // `preview = true` must not change what VibeDoctor reports.
+    "--no-preview",
     "--force-exclude",
     ...(excludes.length > 0 ? ["--extend-exclude", excludes.join(",")] : [])
   ];
