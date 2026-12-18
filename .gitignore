@@ -46,3 +46,6 @@ plugins/
 release-video/
 launch-video/
 docs/assets/*.mp4
+
+# Local code-search tool cache
+.workhorse/
