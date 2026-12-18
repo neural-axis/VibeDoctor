@@ -73,6 +73,12 @@ export const TOOL_REGISTRY: ToolRegistryEntry[] = [
     reason: "Finds personal-data and Privacy Review signals without sending data to an external service."
   },
   {
+    id: "guard",
+    ecosystem: "built-in",
+    priority: "essential",
+    reason: "Built-in security and credential-handling rules for Python and JS/TS (injection, unsafe deserialization, disabled TLS, leaked secrets). Offline, nothing to install."
+  },
+  {
     id: "flow-doctor",
     ecosystem: "built-in",
     priority: "essential",

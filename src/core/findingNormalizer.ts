@@ -64,6 +64,7 @@ const DEFAULT_EVIDENCE_GRADE: Partial<Record<FindingSource, EvidenceGrade>> = {
   "custom-refactor": "verified",
   "custom-dead-chain": "heuristic",
   "flow-doctor": "verified",
+  guard: "observed",
   dpdp: "heuristic"
 };
 

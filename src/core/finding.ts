@@ -26,7 +26,8 @@ export const FINDING_SOURCES = [
   "custom-leftovers",
   "custom-refactor",
   "custom-dead-chain",
-  "flow-doctor"
+  "flow-doctor",
+  "guard"
 ] as const;
 
 export const FINDING_CATEGORIES = [

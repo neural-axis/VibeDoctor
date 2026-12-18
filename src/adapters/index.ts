@@ -19,3 +19,4 @@ export { privacyDetectorAdapter } from "./privacyDetector";
 export { dpdpAdapter } from "./dpdp";
 export { telemetryDetectorAdapter } from "./telemetryDetector";
 export { flowDoctorAdapter } from "./flowDoctor";
+export { guardAdapter } from "./guard";

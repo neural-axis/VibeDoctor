@@ -32,6 +32,8 @@ export const QUICK_ADAPTER_IDS = new Set([
   "pyright",
   "gitleaks",
   "osv-scanner",
+  // Built in and sub-second: core security checks belong in every profile.
+  "guard",
   "privacy-detector",
   "dpdp",
   "custom-leftovers"

@@ -23,6 +23,7 @@ import { dpdpAdapter } from "../adapters/dpdp";
 import { customRefactorAdapter } from "../adapters/customRefactor";
 import { detectDeadChains } from "../adapters/customDeadChain";
 import { flowDoctorAdapter } from "../adapters/flowDoctor";
+import { guardAdapter } from "../adapters/guard";
 import { readScanResult } from "../adapters/shared";
 import { buildAgentDiagnosis, type AgentDiagnosis } from "./agentDiagnosis";
 import { rankFindings } from "./riskRanker";
@@ -68,6 +69,7 @@ import {
 const ALL_ADAPTERS = [
   gitleaksAdapter,
   osvScannerAdapter,
+  guardAdapter,
   semgrepAdapter,
   tscAdapter,
   pyrightAdapter,
